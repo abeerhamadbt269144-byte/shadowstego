@@ -1,0 +1,29 @@
+{
+  "name": "Shadow Steganography",
+  "short_name": "Shadow",
+  "description": "AES-256 Steganography — hide secrets inside images",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0a0105",
+  "theme_color": "#0a0105",
+  "lang": "ar",
+  "dir": "rtl",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "screenshots": [],
+  "categories": ["utilities", "security"],
+  "prefer_related_applications": false
+}

@@ -1,0 +1,1151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0a0308">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Shadow">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<title>Shadow Steganography</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+/* ── EXACT KIVY COLORS ─────────────────────────────
+   bg:        rgba(0.04, 0.02, 0.04) = #0a0508
+   card:      rgba(0.06, 0.03, 0.06) = #0f080f
+   border:    rgba(0.2, 0.04, 0.09)  = #330a17
+   red:       rgba(0.9, 0.05, 0.2)   = #e60d33
+   red-dim:   rgba(0.7, 0.0, 0.18)   = #b2002e
+   text:      rgba(0.85, 0.85, 0.9)  = #d9d9e6
+   text2:     rgba(0.5, 0.5, 0.55)   = #80808c
+   text3:     rgba(0.35, 0.35, 0.45) = #595973
+   warn-bg:   rgba(0.09, 0.07, 0.01) = #171202
+   warn-brd:  rgba(0.5, 0.38, 0.0)   = #806100
+   warn-txt:  rgba(1.0, 0.82, 0.1)   = #ffd11a
+   warn-sub:  rgba(0.62, 0.52, 0.18) = #9e852e
+   glow:      rgba(0.55, 0.0, 0.14, 0.06)
+─────────────────────────────────────────────────── */
+:root {
+  --bg:       #0a0508;
+  --card:     #0f080f;
+  --brd:      #330a17;
+  --red:      #e60d33;
+  --red2:     #b2002e;
+  --red-pr:   #cc0033;
+  --text:     #d9d9e6;
+  --text2:    #80808c;
+  --text3:    #595973;
+  --warn-bg:  #171202;
+  --warn-brd: #806100;
+  --warn-txt: #ffd11a;
+  --warn-sub: #9e852e;
+  --green:    #33e066;
+  --mono:     'Share Tech Mono', monospace;
+  --safe-t:   env(safe-area-inset-top,    0px);
+  --safe-b:   env(safe-area-inset-bottom, 0px);
+}
+
+*, *::before, *::after {
+  box-sizing: border-box; margin: 0; padding: 0;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
+
+html, body {
+  width: 100%; height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--mono);
+  -webkit-font-smoothing: antialiased;
+  overscroll-behavior: none;
+}
+
+/* ── APP SHELL ─────────────────────────────────── */
+#app {
+  position: fixed; inset: 0;
+  overflow: hidden;
+  padding-top: var(--safe-t);
+  padding-bottom: var(--safe-b);
+  /* Kivy ambient glow */
+  background:
+    radial-gradient(ellipse 100% 65% at 50% 72%, rgba(140,0,36,0.06) 0%, transparent 100%),
+    #0a0508;
+}
+
+/* Scanlines — matches Kivy feel */
+#app::after {
+  content: '';
+  position: fixed; inset: 0;
+  background: repeating-linear-gradient(0deg,
+    transparent 0px, transparent 3px,
+    rgba(0,0,0,0.025) 3px, rgba(0,0,0,0.025) 4px);
+  pointer-events: none; z-index: 9999;
+}
+
+/* ── SCREEN SYSTEM ─────────────────────────────── */
+.scr {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column;
+  opacity: 0; pointer-events: none;
+  transform: translateX(26px);
+  transition: opacity .24s ease, transform .24s ease;
+  will-change: opacity, transform;
+}
+.scr.on  { opacity: 1; pointer-events: all; transform: none; }
+.scr.out { opacity: 0; pointer-events: none; transform: translateX(-26px);
+           transition: opacity .18s ease, transform .18s ease; }
+
+.sbody {
+  flex: 1; overflow-y: auto; overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  padding: 20px 24px 40px;
+}
+.sbody::-webkit-scrollbar { display: none; }
+
+/* ── TOPBAR ────────────────────────────────────── */
+.tbar {
+  flex-shrink: 0;
+  display: flex; align-items: center; gap: 0;
+  padding: 14px 24px 10px;
+  padding-top: calc(14px + var(--safe-t));
+}
+/* Back button — GhostButton style */
+.back {
+  height: 42px; padding: 0 16px;
+  background: rgba(20,10,16,0.8);
+  border: 1px solid rgba(56,56,72,0.8);
+  border-radius: 10px;
+  color: var(--text2); font-size: 14px;
+  font-family: var(--mono);
+  cursor: pointer; flex-shrink: 0;
+  transition: background .15s, color .15s;
+  display: flex; align-items: center;
+}
+.back:active { background: rgba(40,20,30,0.9); color: var(--text); transform: scale(0.96); }
+
+.ttitle {
+  flex: 1; text-align: center;
+  font-size: 20px; font-weight: bold;
+  color: rgba(217,13,51,0.9);
+  font-family: var(--mono);
+}
+.tspc { width: 76px; flex-shrink: 0; }
+
+/* ── MAIN HEADER ───────────────────────────────── */
+.mhdr {
+  flex-shrink: 0;
+  padding: 44px 28px 0;
+  display: flex; flex-direction: column;
+}
+.mhdr-row {
+  display: flex; align-items: flex-start;
+  justify-content: space-between;
+  height: 78px;
+}
+.logo {
+  font-size: 46px; font-weight: bold;
+  color: rgba(230,13,51,0.9);
+  font-family: var(--mono); line-height: 1;
+  letter-spacing: -1px;
+  text-shadow: 0 0 32px rgba(204,0,34,0.35);
+}
+/* SmallButton — exact Kivy style */
+.sbtn {
+  height: 36px; padding: 0 12px;
+  background: rgba(18,12,18,0.8);
+  border: 1px solid rgba(46,46,61,0.8);
+  border-radius: 8px;
+  color: rgba(140,140,158,1);
+  font-size: 13px; font-family: var(--mono);
+  cursor: pointer; align-self: center;
+  transition: all .15s;
+  white-space: nowrap;
+}
+.sbtn:active { background: rgba(36,22,30,0.9); color: var(--text); }
+
+.msub  { font-size: 14px; color: rgba(102,26,51,1); margin-top: 3px; font-family: var(--mono); }
+.mtag  { font-size: 11px; color: rgba(64,64,89,1);  margin-top: 2px; font-style: italic; font-family: var(--mono); }
+
+/* Divider line */
+.div1 {
+  height: 1px; margin: 0 0 0 0;
+  background: rgba(140,0,36,1);
+}
+
+/* ── CARD ──────────────────────────────────────── */
+/* Exact Kivy CardWidget */
+.card {
+  background: var(--card);
+  border: 1px solid var(--brd);
+  border-radius: 16px;
+  padding: 14px 20px;
+  margin-bottom: 8px;
+  position: relative;
+}
+.card-t {
+  font-size: 15px; font-weight: bold;
+  color: rgba(217,217,230,1);
+  font-family: var(--mono);
+  margin-bottom: 4px;
+}
+.card-d {
+  font-size: 11px; color: var(--text3);
+  margin-bottom: 8px; font-family: var(--mono);
+  line-height: 1.5;
+}
+
+/* ── WARNCARD ──────────────────────────────────── */
+/* Exact Kivy WarnCard */
+.warn {
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-brd);
+  border-radius: 14px;
+  padding: 10px 16px;
+  margin-bottom: 8px;
+}
+.warn-t {
+  font-size: 12px; font-weight: bold;
+  color: var(--warn-txt);
+  font-family: var(--mono);
+  margin-bottom: 2px;
+}
+.warn-s {
+  font-size: 10px; color: var(--warn-sub);
+  font-family: var(--mono);
+}
+
+/* ── CYBERBUTTON ───────────────────────────────── */
+/* Exact Kivy CyberButton */
+.cbtn {
+  width: 100%; height: 52px;
+  background: rgba(38,0,13,1);
+  border: 1.2px solid rgba(178,0,46,1);
+  border-radius: 12px;
+  color: #fff; font-size: 16px; font-weight: bold;
+  font-family: var(--mono);
+  cursor: pointer;
+  transition: background .12s, border-color .12s, transform .1s;
+  display: flex; align-items: center; justify-content: center;
+}
+.cbtn:active {
+  background: rgba(140,0,31,1);
+  border-color: rgba(255,51,77,1);
+  transform: scale(0.98);
+}
+
+/* ── GHOSTBUTTON ───────────────────────────────── */
+.gbtn {
+  height: 42px; padding: 0 16px;
+  background: rgba(20,20,26,1);
+  border: 1px solid rgba(56,56,72,1);
+  border-radius: 10px;
+  color: var(--text2); font-size: 14px;
+  font-family: var(--mono);
+  cursor: pointer;
+  transition: all .15s;
+  display: flex; align-items: center; justify-content: center;
+}
+.gbtn:active { background: rgba(38,38,46,1); color: var(--text); transform: scale(0.97); }
+
+/* ── MENU BUTTONS (HideMenuScreen) ────────────── */
+.mbtn {
+  width: 100%; height: 52px;
+  background: rgba(38,0,13,1);
+  border: 1.2px solid rgba(178,0,46,1);
+  border-radius: 12px;
+  color: #fff; font-size: 16px; font-weight: bold;
+  font-family: var(--mono);
+  cursor: pointer; margin-bottom: 12px;
+  display: flex; align-items: center; justify-content: center;
+  transition: background .12s, border-color .12s, transform .1s;
+}
+.mbtn:active {
+  background: rgba(140,0,31,1);
+  border-color: rgba(255,51,77,1);
+  transform: scale(0.98);
+}
+
+/* ── INPUTS ────────────────────────────────────── */
+/* Exact Kivy TextInput style */
+.lbl {
+  font-size: 12px; color: var(--text2);
+  font-family: var(--mono);
+  margin-bottom: 6px; display: block;
+}
+.inp {
+  width: 100%; padding: 12px 14px;
+  background: rgba(10,5,10,1);
+  border: 1px solid var(--brd);
+  border-radius: 8px;
+  color: rgba(230,230,242,1);
+  font-size: 15px; font-family: var(--mono);
+  outline: none; appearance: none;
+  -webkit-text-fill-color: rgba(230,230,242,1);
+  transition: border-color .15s;
+  caret-color: rgba(230,13,51,1);
+}
+.inp:focus { border-color: rgba(178,0,46,0.7); }
+.inp::placeholder { color: rgba(56,26,46,1); }
+
+textarea.inp {
+  min-height: 130px; resize: none; line-height: 1.6;
+}
+
+/* Strength indicator */
+.sbar { height: 3px; background: var(--brd); border-radius: 2px; margin-top: 6px; overflow: hidden; }
+.sfill { height: 100%; width: 0%; border-radius: 2px; transition: width .3s, background .3s; }
+.slbl { font-size: 11px; color: var(--text2); font-family: var(--mono); margin-top: 3px; min-height: 14px; }
+
+/* ── FILE PICK ZONE ────────────────────────────── */
+.fzone {
+  border: 2px dashed var(--brd);
+  border-radius: 14px;
+  padding: 40px 20px;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color .2s, background .2s;
+}
+.fzone:active, .fzone.drag { border-color: var(--red2); background: rgba(178,0,46,0.04); }
+.fzone-ico { font-size: 36px; opacity: 0.4; margin-bottom: 10px; }
+.fzone-t { font-size: 14px; color: var(--text2); font-family: var(--mono); }
+.fzone-h { font-size: 11px; color: var(--text3); font-family: var(--mono); margin-top: 4px; }
+.fname {
+  margin-top: 10px; padding: 8px 12px;
+  background: rgba(178,0,46,0.06);
+  border: 1px solid rgba(178,0,46,0.2);
+  border-radius: 8px;
+  font-size: 11px; color: var(--red);
+  font-family: var(--mono);
+  word-break: break-all; display: none;
+}
+.fname.on { display: block; }
+input[type=file] { display: none; }
+
+/* ── LOADING ───────────────────────────────────── */
+#s-load .sbody {
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 14px;
+}
+.orb {
+  width: 70px; height: 70px;
+  border-radius: 50%;
+  border: 2px solid var(--brd);
+  border-top-color: var(--red);
+  animation: spin 1s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.ltit { font-size: 20px; font-weight: bold; color: var(--text); font-family: var(--mono); text-align: center; }
+.lsub { font-size: 13px; color: var(--text2); font-family: var(--mono); text-align: center; min-height: 18px; }
+
+.pbar { width: 100%; max-width: 260px; }
+.ptrack { height: 6px; background: rgba(51,10,23,0.5); border-radius: 3px; overflow: hidden; }
+.pfill  {
+  height: 100%; width: 0%; border-radius: 3px;
+  background: linear-gradient(90deg, rgba(178,0,46,1), rgba(230,13,51,1));
+  transition: width .35s ease;
+  box-shadow: 0 0 6px rgba(204,0,34,0.5);
+}
+.plbl { font-size: 12px; color: var(--text2); font-family: var(--mono); text-align: center; margin-top: 6px; }
+
+/* ── RESULT ────────────────────────────────────── */
+.rbadge {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 5px 12px; border-radius: 20px;
+  font-size: 12px; font-family: var(--mono);
+  margin-bottom: 12px;
+}
+.rbadge.ok  { background: rgba(0,200,85,0.06); border: 1px solid rgba(0,200,85,0.2); color: var(--green); }
+.rbadge.err { background: rgba(230,13,51,0.08); border: 1px solid rgba(230,13,51,0.22); color: var(--red); }
+
+.rtext {
+  background: rgba(10,5,10,1);
+  border: 1px solid var(--brd);
+  border-radius: 8px;
+  padding: 14px; min-height: 90px;
+  font-size: 14px; color: var(--text);
+  font-family: var(--mono);
+  line-height: 1.7; white-space: pre-wrap;
+  word-break: break-word; margin-bottom: 10px;
+}
+.rinfo { font-size: 11px; color: var(--text2); font-family: var(--mono); }
+
+.brow { display: flex; gap: 10px; margin-top: 14px; }
+.brow .gbtn { flex: 1; }
+
+/* ── GUIDE ─────────────────────────────────────── */
+.gsec { margin-bottom: 22px; }
+.gsec-t {
+  font-size: 11px; color: var(--red);
+  font-family: var(--mono); letter-spacing: 2px;
+  text-transform: uppercase; margin-bottom: 10px;
+  padding-bottom: 6px; border-bottom: 1px solid var(--brd);
+}
+.gstep { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 10px; }
+.gnum {
+  width: 26px; height: 26px; flex-shrink: 0;
+  border: 1px solid var(--red2); border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 11px; color: var(--red); font-family: var(--mono);
+}
+.gst  { font-size: 14px; font-weight: bold; color: var(--text); font-family: var(--mono); margin-bottom: 1px; }
+.gsd  { font-size: 12px; color: var(--text2); font-family: var(--mono); line-height: 1.5; }
+
+.prow {
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px 12px; border-radius: 8px; margin-bottom: 5px;
+  font-family: var(--mono);
+}
+.prow.ok  { background: rgba(0,200,85,0.04);  border: 1px solid rgba(0,200,85,0.12); }
+.prow.bad { background: rgba(230,13,51,0.04); border: 1px solid rgba(230,13,51,0.14); }
+.pdot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.prow.ok  .pdot { background: var(--green); }
+.prow.bad .pdot { background: var(--red); }
+.pname { font-size: 13px; font-weight: bold; flex: 1; }
+.prow.ok  .pname { color: var(--green); }
+.prow.bad .pname { color: var(--red); }
+.ptip { font-size: 11px; color: var(--text2); }
+
+/* ── SPACING HELPERS ───────────────────────────── */
+.sp8  { height: 8px;  flex-shrink: 0; }
+.sp10 { height: 10px; flex-shrink: 0; }
+.sp12 { height: 12px; flex-shrink: 0; }
+.sp14 { height: 14px; flex-shrink: 0; }
+.sp16 { height: 16px; flex-shrink: 0; }
+
+/* ── TOAST ─────────────────────────────────────── */
+#toast {
+  position: fixed; top: calc(56px + var(--safe-t));
+  left: 50%; transform: translateX(-50%) translateY(-14px);
+  background: rgba(15,8,15,0.97);
+  border: 1px solid var(--brd);
+  border-radius: 10px; padding: 11px 18px;
+  font-size: 13px; color: var(--text);
+  font-family: var(--mono);
+  opacity: 0; pointer-events: none;
+  transition: opacity .22s, transform .22s;
+  z-index: 9998; max-width: 88vw; text-align: center;
+}
+#toast.on { opacity: 1; transform: translateX(-50%) translateY(0); }
+#toast.err { border-color: rgba(230,13,51,0.4); color: #ff5570; }
+#toast.ok  { border-color: rgba(0,200,85,0.3);  color: var(--green); }
+
+/* ── PWA INSTALL BANNER ────────────────────────── */
+#ibanner {
+  position: fixed;
+  bottom: calc(18px + var(--safe-b));
+  left: 16px; right: 16px;
+  background: #0f080f;
+  border: 1px solid rgba(178,0,46,0.3);
+  border-radius: 14px; padding: 14px 16px;
+  display: flex; align-items: center; gap: 10px;
+  z-index: 9000;
+  box-shadow: 0 6px 24px rgba(0,0,0,0.5);
+  transform: translateY(90px); opacity: 0;
+  transition: all .35s ease;
+}
+#ibanner.on { transform: translateY(0); opacity: 1; }
+.iico { font-size: 26px; flex-shrink: 0; }
+.itxt { flex: 1; }
+.itxt strong { display: block; font-size: 14px; color: var(--text); font-family: var(--mono); }
+.itxt span   { font-size: 11px; color: var(--text2); font-family: var(--mono); }
+#ibanner .cbtn { width: auto; height: 36px; padding: 0 14px; font-size: 13px; flex-shrink: 0; }
+.icls {
+  width: 28px; height: 28px; border-radius: 50%;
+  border: 1px solid var(--brd); background: transparent;
+  color: var(--text2); font-size: 15px;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer; flex-shrink: 0;
+}
+</style>
+</head>
+<body>
+<div id="app">
+
+<!-- ══════════════════════════════════════════
+     MAIN SCREEN
+══════════════════════════════════════════ -->
+<div class="scr on" id="s-main">
+  <div class="mhdr">
+    <div class="mhdr-row">
+      <div class="logo">SHADOW</div>
+      <button class="sbtn" onclick="go('s-guide')">?  Guide</button>
+    </div>
+    <div class="msub">STEGANOGRAPHY  v3.0 PRO</div>
+    <div class="mtag">AES-256 encrypted  |  pixel shuffling</div>
+  </div>
+  <div class="div1" style="margin:0 0 0 0"></div>
+  <div class="sbody" style="padding-top:14px">
+    <div class="card">
+      <div class="card-t">Hide Secret</div>
+      <div class="card-d">Encrypt and embed data inside an image</div>
+      <button class="cbtn" onclick="go('s-hidemenu')">Hide Secret</button>
+    </div>
+    <div class="sp8"></div>
+    <div class="card">
+      <div class="card-t">Extract Secret</div>
+      <div class="card-d">Decrypt hidden data from an image</div>
+      <button class="cbtn" onclick="go('s-extpass')">Extract Secret</button>
+    </div>
+    <div class="sp10"></div>
+    <div class="warn">
+      <div class="warn-t">Telegram: Send as FILE not as Photo</div>
+      <div class="warn-s">Photo mode compresses and destroys the secret</div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     HIDE MENU SCREEN
+══════════════════════════════════════════ -->
+<div class="scr" id="s-hidemenu">
+  <div class="tbar" style="padding-top:38px">
+    <button class="back gbtn" onclick="goBack()">Back</button>
+    <div class="ttitle">What to Hide?</div>
+    <div class="tspc"></div>
+  </div>
+  <div class="sbody" style="padding-top:12px">
+    <button class="mbtn" onclick="selType('T')">Text Message</button>
+    <button class="mbtn" onclick="selType('A')">Audio File</button>
+    <button class="mbtn" onclick="selType('V')">Video Clip</button>
+    <button class="mbtn" onclick="selType('F')">Any File</button>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     TEXT INPUT SCREEN
+══════════════════════════════════════════ -->
+<div class="scr" id="s-textinput">
+  <div class="tbar" style="padding-top:38px">
+    <button class="back gbtn" onclick="goBack()">Back</button>
+    <div class="ttitle">Secret Message</div>
+    <div class="tspc"></div>
+  </div>
+  <div class="sbody" style="padding-top:14px">
+    <label class="lbl">Type your secret message:</label>
+    <textarea class="inp" id="txt-secret" placeholder="Enter your secret here..."></textarea>
+    <div class="sp12"></div>
+    <button class="cbtn" onclick="procText()">Next: Set Password</button>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     FILE PAYLOAD SCREEN
+══════════════════════════════════════════ -->
+<div class="scr" id="s-filepayload">
+  <div class="tbar" style="padding-top:38px">
+    <button class="back gbtn" onclick="goBack()">Back</button>
+    <div class="ttitle" id="fpay-title">Select File to Hide</div>
+    <div class="tspc"></div>
+  </div>
+  <div class="sbody" style="padding-top:14px">
+    <div class="fzone" onclick="document.getElementById('fi-payload').click()">
+      <div class="fzone-ico">&#128193;</div>
+      <div class="fzone-t">Tap to select file</div>
+      <div class="fzone-h">or drag and drop</div>
+    </div>
+    <div class="fname" id="fpay-name"></div>
+    <input type="file" id="fi-payload" onchange="onPayload(this)">
+    <div class="sp14"></div>
+    <button class="cbtn" id="btn-paynext" style="display:none" onclick="afterPayload()">Next: Set Password</button>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     PASSWORD SCREEN (hide)
+══════════════════════════════════════════ -->
+<div class="scr" id="s-pass">
+  <div class="tbar" style="padding-top:38px">
+    <button class="back gbtn" onclick="goBack()">Back</button>
+    <div class="ttitle">Set Password</div>
+    <div class="tspc"></div>
+  </div>
+  <div class="sbody" style="padding-top:14px">
+    <label class="lbl">Choose a strong password to encrypt your secret</label>
+    <div class="card">
+      <label class="lbl">Password</label>
+      <input class="inp" type="password" id="p1" placeholder="Enter password..."
+             oninput="chkStr(this.value)" autocomplete="new-password">
+      <div class="sbar"><div class="sfill" id="sfill"></div></div>
+      <div class="slbl" id="slbl"></div>
+      <div class="sp12"></div>
+      <label class="lbl">Confirm Password</label>
+      <input class="inp" type="password" id="p2" placeholder="Confirm password..."
+             autocomplete="new-password">
+    </div>
+    <div class="sp12"></div>
+    <button class="cbtn" onclick="confPass()">Next: Pick Carrier Image</button>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     CARRIER IMAGE SCREEN
+══════════════════════════════════════════ -->
+<div class="scr" id="s-carrier">
+  <div class="tbar" style="padding-top:38px">
+    <button class="back gbtn" onclick="goBack()">Back</button>
+    <div class="ttitle">Select Carrier Image</div>
+    <div class="tspc"></div>
+  </div>
+  <div class="sbody" style="padding-top:14px">
+    <label class="lbl">Pick the image that will carry the secret</label>
+    <div class="fzone" onclick="document.getElementById('fi-carrier').click()">
+      <div class="fzone-ico">&#128444;</div>
+      <div class="fzone-t">Tap to select image</div>
+      <div class="fzone-h">PNG recommended for best capacity</div>
+    </div>
+    <div class="fname" id="fcar-name"></div>
+    <input type="file" id="fi-carrier" accept="image/*" onchange="onCarrier(this)">
+    <div class="sp14"></div>
+    <button class="cbtn" id="btn-carnext" style="display:none" onclick="startEmbed()">Start Embedding</button>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     EXTRACT PASSWORD SCREEN
+══════════════════════════════════════════ -->
+<div class="scr" id="s-extpass">
+  <div class="tbar" style="padding-top:38px">
+    <button class="back gbtn" onclick="goBack()">Back</button>
+    <div class="ttitle">Enter Password</div>
+    <div class="tspc"></div>
+  </div>
+  <div class="sbody" style="padding-top:14px">
+    <label class="lbl">Enter the password used when hiding the secret</label>
+    <div class="card">
+      <label class="lbl">Password</label>
+      <input class="inp" type="password" id="ep" placeholder="Enter password..."
+             autocomplete="current-password">
+    </div>
+    <div class="sp12"></div>
+    <button class="cbtn" onclick="goExtFile()">Next: Pick Image</button>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     EXTRACT FILE SCREEN
+══════════════════════════════════════════ -->
+<div class="scr" id="s-extfile">
+  <div class="tbar" style="padding-top:38px">
+    <button class="back gbtn" onclick="goBack()">Back</button>
+    <div class="ttitle">Select Stego Image</div>
+    <div class="tspc"></div>
+  </div>
+  <div class="sbody" style="padding-top:14px">
+    <label class="lbl">Pick the image with hidden data</label>
+    <div class="fzone" onclick="document.getElementById('fi-ext').click()">
+      <div class="fzone-ico">&#128270;</div>
+      <div class="fzone-t">Tap to select image</div>
+      <div class="fzone-h">Must be created by Shadow Steganography</div>
+    </div>
+    <div class="fname" id="fext-name"></div>
+    <input type="file" id="fi-ext" accept="image/*" onchange="onExtFile(this)">
+    <div class="sp14"></div>
+    <button class="cbtn" id="btn-extnext" style="display:none" onclick="startExtract()">Extract Secret</button>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     LOADING SCREEN
+══════════════════════════════════════════ -->
+<div class="scr" id="s-load">
+  <div class="sbody">
+    <div class="orb"></div>
+    <div class="ltit" id="ltit">Processing...</div>
+    <div class="lsub" id="lsub">Please wait...</div>
+    <div class="pbar">
+      <div class="ptrack"><div class="pfill" id="pfill"></div></div>
+      <div class="plbl" id="plbl">0%</div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     EXTRACT RESULT SCREEN
+══════════════════════════════════════════ -->
+<div class="scr" id="s-result">
+  <div class="tbar" style="padding-top:38px">
+    <button class="back gbtn" onclick="home()">Home</button>
+    <div class="ttitle">Extracted Secret</div>
+    <div class="tspc"></div>
+  </div>
+  <div class="sbody" style="padding-top:14px">
+    <div class="rbadge ok" id="rbadge">Decrypted and extracted successfully</div>
+    <div class="rtext" id="rtext"></div>
+    <div class="rinfo" id="rinfo"></div>
+    <div class="brow">
+      <button class="gbtn" onclick="cpyResult()">Copy</button>
+      <button class="gbtn" onclick="home()">New Operation</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     GUIDE SCREEN
+══════════════════════════════════════════ -->
+<div class="scr" id="s-guide">
+  <div class="tbar" style="padding-top:38px">
+    <button class="back gbtn" onclick="goBack()">Back</button>
+    <div class="ttitle">Telegram Guide</div>
+    <div class="tspc"></div>
+  </div>
+  <div class="sbody" style="padding-top:14px">
+
+    <div class="gsec">
+      <div class="gsec-t">How to Hide a Secret</div>
+      <div class="gstep"><div class="gnum">1</div><div><div class="gst">Press Hide Secret</div><div class="gsd">From the main screen choose what to hide</div></div></div>
+      <div class="gstep"><div class="gnum">2</div><div><div class="gst">Choose payload type</div><div class="gsd">Text / Audio / Video / Any File</div></div></div>
+      <div class="gstep"><div class="gnum">3</div><div><div class="gst">Set a strong password</div><div class="gsd">Never forget it — extraction is impossible without it</div></div></div>
+      <div class="gstep"><div class="gnum">4</div><div><div class="gst">Pick a carrier image</div><div class="gsd">Larger image = more capacity. PNG preferred</div></div></div>
+      <div class="gstep"><div class="gnum">5</div><div><div class="gst">Download the result image</div><div class="gsd">Never compress it or convert to JPEG</div></div></div>
+    </div>
+
+    <div class="gsec">
+      <div class="gsec-t">How to Extract a Secret</div>
+      <div class="gstep"><div class="gnum">1</div><div><div class="gst">Press Extract Secret</div><div class="gsd">From the main screen</div></div></div>
+      <div class="gstep"><div class="gnum">2</div><div><div class="gst">Enter the password</div><div class="gsd">Same password used when hiding</div></div></div>
+      <div class="gstep"><div class="gnum">3</div><div><div class="gst">Pick the stego image</div><div class="gsd">The image containing the hidden data</div></div></div>
+    </div>
+
+    <div class="gsec">
+      <div class="gsec-t">Safe Sharing</div>
+      <div class="warn" style="margin-bottom:12px">
+        <div class="warn-t">[!] Send as FILE in Telegram - not as Photo</div>
+        <div class="warn-s">Photo mode compresses and destroys the secret</div>
+      </div>
+      <div class="prow ok"><div class="pdot"></div><div class="pname">Telegram — File</div><div class="ptip">Safe</div></div>
+      <div class="prow ok"><div class="pdot"></div><div class="pname">WhatsApp — Document</div><div class="ptip">Safe</div></div>
+      <div class="prow ok"><div class="pdot"></div><div class="pname">Email attachment</div><div class="ptip">Safe</div></div>
+      <div class="prow ok"><div class="pdot"></div><div class="pname">USB / AirDrop</div><div class="ptip">Safe</div></div>
+      <div class="prow bad"><div class="pdot"></div><div class="pname">Telegram — Photo</div><div class="ptip">Dangerous</div></div>
+      <div class="prow bad"><div class="pdot"></div><div class="pname">Instagram / Twitter</div><div class="ptip">Dangerous</div></div>
+      <div class="prow bad"><div class="pdot"></div><div class="pname">WhatsApp — Photo</div><div class="ptip">Dangerous</div></div>
+    </div>
+
+    <div class="gsec">
+      <div class="gsec-t">Tips</div>
+      <div style="font-size:12px;color:var(--text2);font-family:var(--mono);line-height:2.1">
+        Use large PNG images as carriers<br>
+        Strong password: mix letters, numbers, symbols<br>
+        Never compress the output image<br>
+        Keep the password somewhere safe<br>
+        Same password can be reused with the same person
+      </div>
+    </div>
+
+  </div>
+</div>
+
+</div><!-- /app -->
+
+<!-- Install Banner -->
+<div id="ibanner">
+  <div class="iico">&#128241;</div>
+  <div class="itxt">
+    <strong>Install App</strong>
+    <span>Add to your home screen</span>
+  </div>
+  <button class="cbtn" onclick="instPWA()">Install</button>
+  <button class="icls" onclick="dismissInst()">x</button>
+</div>
+
+<!-- Toast -->
+<div id="toast"></div>
+
+<script>
+/* ════════════════════════════════════════════════
+   CRYPTO — AES-256-GCM + PBKDF2 via WebCrypto
+════════════════════════════════════════════════ */
+const C = {
+  async key(pwd, salt) {
+    const k = await crypto.subtle.importKey('raw',
+      new TextEncoder().encode(pwd), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey(
+      { name:'PBKDF2', salt, iterations:200000, hash:'SHA-256' },
+      k, { name:'AES-GCM', length:256 }, false, ['encrypt','decrypt']);
+  },
+  async enc(pwd, plain) {
+    const salt=crypto.getRandomValues(new Uint8Array(16));
+    const iv  =crypto.getRandomValues(new Uint8Array(12));
+    const ct  =await crypto.subtle.encrypt({name:'AES-GCM',iv}, await this.key(pwd,salt), plain);
+    const out =new Uint8Array(28+ct.byteLength);
+    out.set(salt,0); out.set(iv,16); out.set(new Uint8Array(ct),28);
+    return out;
+  },
+  async dec(pwd, blob) {
+    const key=await this.key(pwd, blob.slice(0,16));
+    try {
+      return new Uint8Array(
+        await crypto.subtle.decrypt({name:'AES-GCM',iv:blob.slice(16,28)}, key, blob.slice(28)));
+    } catch { throw new Error('Wrong password or corrupted data'); }
+  }
+};
+
+/* ════════════════════════════════════════════════
+   STEGO — LSB + Password shuffle + RGBA
+════════════════════════════════════════════════ */
+const S = {
+  MAGIC: [0x53,0x48,0x44,0x57], // SHDW
+
+  idx(pwd, total, count) {
+    // Same algorithm as Python version — deterministic LCG seeded from password
+    let seed = 0n;
+    for (const b of new TextEncoder().encode(pwd))
+      seed = (seed * 31n + BigInt(b)) & 0xFFFFFFFFFFFFFFFFn;
+    const lcg = () => {
+      seed = (seed * 6364136223846793005n + 1442695040888963407n) & 0xFFFFFFFFFFFFFFFFn;
+      return Number(seed & 0xFFFFFFFFn) / 0x100000000;
+    };
+    const pool = new Int32Array(total);
+    for (let i=0;i<total;i++) pool[i]=i;
+    const res = new Int32Array(count);
+    for (let i=0;i<count;i++) {
+      const j = i + Math.floor(lcg()*(total-i));
+      const t=pool[i]; pool[i]=pool[j]; pool[j]=t;
+      res[i]=pool[i];
+    }
+    return res;
+  },
+
+  async embed(idata, payload, ptype, pwd) {
+    prog(5,'Encrypting...');
+    const enc = await C.enc(pwd, payload);
+    // Header: SHDW(4) + VER(1) + TYPE(1) + SIZE_LE64(8) = 14 bytes
+    const hdr = new Uint8Array(14);
+    hdr[0]=0x53;hdr[1]=0x48;hdr[2]=0x44;hdr[3]=0x57;
+    hdr[4]=0x03; hdr[5]=ptype.charCodeAt(0);
+    new DataView(hdr.buffer).setBigUint64(6, BigInt(enc.length), true);
+    const data = new Uint8Array(hdr.length+enc.length);
+    data.set(hdr,0); data.set(enc,hdr.length);
+    const bits = data.length*8;
+    const px   = idata.data;
+    if (bits > px.length)
+      throw new Error(`Image too small.\nNeed ${data.length.toLocaleString()} bytes, image holds ${Math.floor(px.length/8).toLocaleString()} bytes.\nUse a larger image.`);
+    prog(20,'Shuffling positions...');
+    const ids = this.idx(pwd, px.length, bits);
+    prog(40,'Embedding data...');
+    for (let i=0;i<bits;i++) {
+      const bit = (data[i>>3] >> (7-(i&7))) & 1;
+      px[ids[i]] = (px[ids[i]] & 0xFE) | bit;
+    }
+    prog(95,'Saving...');
+    return idata;
+  },
+
+  async extract(idata, pwd) {
+    prog(10,'Reading header...');
+    const px = idata.data;
+    const HB = 14*8;
+    if (px.length < HB) return [null,null];
+    const hi = this.idx(pwd, px.length, HB);
+    const hb = new Uint8Array(HB);
+    for (let i=0;i<HB;i++) hb[i]=px[hi[i]]&1;
+    const hdr = pack(hb,14);
+    if (hdr[0]!==0x53||hdr[1]!==0x48||hdr[2]!==0x44||hdr[3]!==0x57) return [null,null];
+    const pt   = String.fromCharCode(hdr[5]);
+    const size = Number(new DataView(hdr.buffer).getBigUint64(6,true));
+    if (!size||size>100e6||HB+size*8>px.length) return [null,null];
+    prog(30,'Extracting...');
+    const ai = this.idx(pwd, px.length, HB+size*8);
+    const eb = new Uint8Array(size*8);
+    for (let i=0;i<size*8;i++) eb[i]=px[ai[HB+i]]&1;
+    const enc = pack(eb, size);
+    prog(70,'Decrypting...');
+    const plain = await C.dec(pwd, enc);
+    prog(100,'Done!');
+    return [pt, plain];
+  }
+};
+
+function pack(bits, n) {
+  const b = new Uint8Array(n);
+  for (let i=0;i<n;i++) { let v=0; for(let j=0;j<8;j++) v=(v<<1)|(bits[i*8+j]&1); b[i]=v; }
+  return b;
+}
+
+/* ════════════════════════════════════════════════
+   APP STATE
+════════════════════════════════════════════════ */
+const st = {
+  type: 'T', payload: null, pwd: '', extPwd: '',
+  hist: ['s-main'],
+  _ppf: null, _crf: null, _exf: null
+};
+
+/* ════════════════════════════════════════════════
+   NAVIGATION
+════════════════════════════════════════════════ */
+function go(id) {
+  const cur = document.querySelector('.scr.on');
+  if (cur) { cur.classList.remove('on'); cur.classList.add('out');
+             setTimeout(()=>cur.classList.remove('out'),280); }
+  const nxt = document.getElementById(id);
+  nxt.classList.add('on');
+  const sb = nxt.querySelector('.sbody');
+  if (sb) sb.scrollTop=0;
+  st.hist.push(id);
+}
+function goBack() {
+  if (st.hist.length<=1) return;
+  st.hist.pop();
+  const prev = st.hist[st.hist.length-1];
+  const cur  = document.querySelector('.scr.on');
+  if (cur) { cur.classList.remove('on'); cur.classList.add('out');
+             setTimeout(()=>cur.classList.remove('out'),280); }
+  const p = document.getElementById(prev);
+  p.classList.add('on');
+  const sb = p.querySelector('.sbody');
+  if (sb) sb.scrollTop=0;
+}
+function home() {
+  st.hist=['s-main'];
+  document.querySelectorAll('.scr').forEach(s=>s.classList.remove('on','out'));
+  document.getElementById('s-main').classList.add('on');
+}
+
+/* ════════════════════════════════════════════════
+   HIDE FLOW
+════════════════════════════════════════════════ */
+function selType(t) {
+  st.type=t;
+  if (t==='T') { go('s-textinput'); }
+  else {
+    document.getElementById('fpay-title').textContent =
+      {A:'Select Audio File',V:'Select Video Clip',F:'Select File to Hide'}[t]||'Select File';
+    resetFzone('pay'); go('s-filepayload');
+  }
+}
+
+function procText() {
+  const v = document.getElementById('txt-secret').value.trim();
+  if (!v) { toast('Please enter a message first.','err'); return; }
+  st.payload = new TextEncoder().encode(v);
+  resetPass(); go('s-pass');
+}
+
+function onPayload(inp) {
+  if (!inp.files[0]) return;
+  st._ppf = inp.files[0];
+  showFname('fpay-name', inp.files[0].name + ' (' + fmtB(inp.files[0].size) + ')');
+  document.getElementById('btn-paynext').style.display='flex';
+}
+function afterPayload() {
+  if (!st._ppf) { toast('Select a file first.','err'); return; }
+  const fr=new FileReader();
+  fr.onload=e=>{ st.payload=new Uint8Array(e.target.result); resetPass(); go('s-pass'); };
+  fr.readAsArrayBuffer(st._ppf);
+}
+
+function resetPass() {
+  document.getElementById('p1').value='';
+  document.getElementById('p2').value='';
+  document.getElementById('sfill').style.width='0%';
+  document.getElementById('slbl').textContent='';
+}
+function chkStr(v) {
+  if (!v) { document.getElementById('sfill').style.width='0%'; document.getElementById('slbl').textContent=''; return; }
+  let s=0;
+  if(v.length>=8)s++; if(v.length>=12)s++;
+  if(/\d/.test(v))s++; if(/[A-Z]/.test(v))s++;
+  if(/[^A-Za-z0-9]/.test(v))s++;
+  const labs=['Weak','Fair','Good','Strong','Very Strong'];
+  const cols=['#cc3300','#cc6600','#c8a000','#44cc00','#00cc55'];
+  const ws  =['20%','40%','60%','80%','100%'];
+  const i=Math.min(s,4);
+  const f=document.getElementById('sfill');
+  f.style.width=ws[i]; f.style.background=cols[i];
+  document.getElementById('slbl').textContent='Strength: '+labs[i];
+  document.getElementById('slbl').style.color=cols[i];
+}
+function confPass() {
+  const p1=document.getElementById('p1').value;
+  const p2=document.getElementById('p2').value;
+  if (!p1) { toast('Please enter a password.','err'); return; }
+  if (p1!==p2) { toast('Passwords do not match.','err'); return; }
+  if (p1.length<6) { toast('Password must be at least 6 characters.','err'); return; }
+  st.pwd=p1;
+  resetFzone('car'); go('s-carrier');
+}
+
+function onCarrier(inp) {
+  if (!inp.files[0]) return;
+  st._crf=inp.files[0];
+  showFname('fcar-name', inp.files[0].name+' ('+fmtB(inp.files[0].size)+')');
+  document.getElementById('btn-carnext').style.display='flex';
+}
+
+async function startEmbed() {
+  if (!st._crf) { toast('Select an image first.','err'); return; }
+  loading('Hiding Secret...','Encrypting and embedding...');
+  try {
+    const idata = await loadImg(st._crf);
+    await S.embed(idata, st.payload, st.type, st.pwd);
+    prog(98,'Saving image...');
+    const cv=document.createElement('canvas');
+    cv.width=idata.width; cv.height=idata.height;
+    cv.getContext('2d').putImageData(idata,0,0);
+    const fname='SHADOW_'+Date.now()+'.png';
+    cv.toBlob(blob=>{
+      const a=document.createElement('a');
+      a.href=URL.createObjectURL(blob); a.download=fname;
+      document.body.appendChild(a); a.click();
+      document.body.removeChild(a);
+      prog(100,'Done!');
+      setTimeout(()=>{ home(); toast('Saved: '+fname,'ok'); },600);
+    },'image/png');
+  } catch(e) { home(); toast(e.message,'err'); }
+}
+
+/* ════════════════════════════════════════════════
+   EXTRACT FLOW
+════════════════════════════════════════════════ */
+function goExtFile() {
+  const pwd=document.getElementById('ep').value;
+  if (!pwd) { toast('Please enter the password.','err'); return; }
+  st.pwd=pwd;
+  resetFzone('ext'); go('s-extfile');
+}
+function onExtFile(inp) {
+  if (!inp.files[0]) return;
+  st._exf=inp.files[0];
+  showFname('fext-name', inp.files[0].name);
+  document.getElementById('btn-extnext').style.display='flex';
+}
+async function startExtract() {
+  if (!st._exf) { toast('Select an image first.','err'); return; }
+  loading('Extracting...','Reading hidden data from image...');
+  try {
+    const idata=await loadImg(st._exf);
+    const [pt,pl]=await S.extract(idata, st.pwd);
+    if (!pt||!pl)
+      throw new Error('No hidden data found.\n\nPossible cause: image was sent\nas Photo (compressed) instead of File.\n\nAlways share as FILE in Telegram!');
+    showResult(pt,pl);
+  } catch(e) { home(); toast(e.message,'err'); }
+}
+
+function showResult(pt, pl) {
+  const rt=document.getElementById('rtext');
+  const ri=document.getElementById('rinfo');
+  if (pt==='T') {
+    rt.textContent=new TextDecoder().decode(pl);
+    ri.textContent='';
+  } else {
+    const ext={A:'mp3',V:'mp4'}[pt]||'bin';
+    const fn='EXTRACTED_'+Date.now()+'.'+ext;
+    rt.textContent='File extracted\nSize: '+fmtB(pl.length);
+    ri.textContent='Saved: '+fn;
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([pl])); a.download=fn;
+    document.body.appendChild(a); a.click();
+    document.body.removeChild(a);
+  }
+  go('s-result');
+}
+
+function cpyResult() {
+  const t=document.getElementById('rtext').textContent;
+  if (!t) return;
+  navigator.clipboard.writeText(t)
+    .then(()=>toast('Copied!','ok'))
+    .catch(()=>toast('Copy failed','err'));
+}
+
+/* ════════════════════════════════════════════════
+   HELPERS
+════════════════════════════════════════════════ */
+function loadImg(file) {
+  return new Promise((res,rej)=>{
+    const fr=new FileReader();
+    fr.onload=e=>{
+      const img=new Image();
+      img.onload=()=>{
+        const cv=document.createElement('canvas');
+        cv.width=img.naturalWidth; cv.height=img.naturalHeight;
+        const ctx=cv.getContext('2d'); ctx.drawImage(img,0,0);
+        res(ctx.getImageData(0,0,cv.width,cv.height));
+      };
+      img.onerror=()=>rej(new Error('Failed to load image'));
+      img.src=e.target.result;
+    };
+    fr.onerror=()=>rej(new Error('Failed to read file'));
+    fr.readAsDataURL(file);
+  });
+}
+
+function prog(pct, lbl) {
+  document.getElementById('pfill').style.width=pct+'%';
+  document.getElementById('plbl').textContent=Math.round(pct)+'%  '+(lbl||'');
+  if (lbl) document.getElementById('lsub').textContent=lbl;
+}
+
+function loading(title, sub) {
+  document.getElementById('ltit').textContent=title;
+  document.getElementById('lsub').textContent=sub;
+  prog(0,'');
+  go('s-load');
+}
+
+function fmtB(n) {
+  if (n<1024) return n+' B';
+  if (n<1048576) return (n/1024).toFixed(1)+' KB';
+  return (n/1048576).toFixed(1)+' MB';
+}
+
+function showFname(id, name) {
+  const el=document.getElementById(id);
+  el.textContent=name; el.classList.add('on');
+}
+
+function resetFzone(which) {
+  if (which==='pay') {
+    document.getElementById('fpay-name').classList.remove('on');
+    document.getElementById('btn-paynext').style.display='none';
+    st._ppf=null;
+  } else if (which==='car') {
+    document.getElementById('fcar-name').classList.remove('on');
+    document.getElementById('btn-carnext').style.display='none';
+    st._crf=null;
+  } else if (which==='ext') {
+    document.getElementById('fext-name').classList.remove('on');
+    document.getElementById('btn-extnext').style.display='none';
+    st._exf=null;
+  }
+}
+
+let _tt;
+function toast(msg, type) {
+  const el=document.getElementById('toast');
+  el.textContent=msg; el.className='on'+(type?' '+type:'');
+  clearTimeout(_tt); _tt=setTimeout(()=>el.className='',3200);
+}
+
+/* ════════════════════════════════════════════════
+   PWA INSTALL
+════════════════════════════════════════════════ */
+let _dp=null;
+window.addEventListener('beforeinstallprompt',e=>{
+  e.preventDefault(); _dp=e;
+  setTimeout(()=>document.getElementById('ibanner').classList.add('on'),2500);
+});
+window.addEventListener('appinstalled',()=>{
+  document.getElementById('ibanner').classList.remove('on'); _dp=null;
+});
+async function instPWA() {
+  if (!_dp) { toast('Open menu > Add to Home Screen','err'); return; }
+  _dp.prompt();
+  const {outcome}=await _dp.userChoice;
+  if (outcome==='accepted') toast('Installing...','ok');
+  _dp=null; document.getElementById('ibanner').classList.remove('on');
+}
+function dismissInst() { document.getElementById('ibanner').classList.remove('on'); }
+
+/* Service Worker */
+if ('serviceWorker' in navigator)
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
